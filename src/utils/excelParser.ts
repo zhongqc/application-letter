@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import type { BondData, ParsedResult } from '../types';
 import { findCreditRating } from './ratingLoader';
+import { normalizeParentheses } from './normalizeText';
 
 /**
  * 必需的列名
@@ -35,7 +36,7 @@ export async function parseExcelFile(file: File, ratingData: Map<string, string>
         const worksheet = workbook.Sheets[firstSheetName];
 
         // 转换为JSON格式
-        const jsonData: any[] = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+        const jsonData = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1 });
 
         if (jsonData.length < 2) {
           reject(new Error('Excel文件为空或格式错误'));
@@ -66,7 +67,9 @@ export async function parseExcelFile(file: File, ratingData: Map<string, string>
         const results: ParsedResult[] = [];
 
         for (let i = 1; i < jsonData.length; i++) {
-          const row = jsonData[i] as any[];
+          const row = jsonData[i].map(cell =>
+            typeof cell === 'string' ? normalizeParentheses(cell) : cell
+          );
 
           // 跳过空行
           if (row.every(cell => cell === undefined || cell === null || cell === '')) {
@@ -114,23 +117,23 @@ export async function parseExcelFile(file: File, ratingData: Map<string, string>
  */
 export function generateText(data: BondData, ratingData: Map<string, string>): string {
   const amount = data.申购金额?.trim() || '不超15%';
+  const entityRating = findCreditRating(data.主体名称, ratingData);
 
   // 检查是否有担保人：有无担保字段为0表示无担保，其他值表示担保人名称
   const guarantorName = data.有无担保?.trim();
   const hasGuarantor = guarantorName && guarantorName !== '0';
 
   if (hasGuarantor) {
-    // 有担保人，查找担保人的信用评级
+    // 主体和担保人的评级分别查询并展示。
     const guarantorRating = findCreditRating(guarantorName, ratingData);
     const rating = guarantorRating || ''; // 如果找不到评级，使用空字符串
     // 有担保人的模板，有无担保字段的值就是担保人名称
-    return `主体:${data.主体名称}，担保人${guarantorName}${rating}，债券名称${data.债券简称}，申购金额${amount}，期限为${data.期限}年期，已通过部门评级认定。`;
+    return normalizeParentheses(`主体:${data.主体名称}${entityRating}，担保人${guarantorName}${rating}，债券名称${data.债券简称}，申购金额${amount}，期限为${data.期限}年期，已通过部门评级认定。`);
   } else {
     // 无担保人，查找主体名称的信用评级
-    const entityRating = findCreditRating(data.主体名称, ratingData);
     const rating = entityRating || ''; // 如果找不到评级，使用空字符串
     // 无担保人的模板
-    return `主体:${data.主体名称}${rating}，债券名称${data.债券简称}，申购金额${amount}，期限为${data.期限}年期，已通过部门评级认定。`;
+    return normalizeParentheses(`主体:${data.主体名称}${rating}，债券名称${data.债券简称}，申购金额${amount}，期限为${data.期限}年期，已通过部门评级认定。`);
   }
 }
 
@@ -142,7 +145,7 @@ export function generateText(data: BondData, ratingData: Map<string, string>): s
 export async function copyToClipboard(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-  } catch (error) {
+  } catch {
     // 降级方案：使用传统方法
     const textArea = document.createElement('textarea');
     textArea.value = text;
@@ -152,7 +155,7 @@ export async function copyToClipboard(text: string): Promise<void> {
     textArea.select();
     try {
       document.execCommand('copy');
-    } catch (err) {
+    } catch {
       throw new Error('复制失败');
     }
     document.body.removeChild(textArea);

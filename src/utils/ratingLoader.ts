@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { normalizeParentheses } from './normalizeText';
 
 /**
  * 信用评级数据接口
@@ -33,13 +34,13 @@ export async function loadCreditRatingData(): Promise<Map<string, string>> {
     // 转换为JSON格式
     const jsonData: CreditRating[] = XLSX.utils.sheet_to_json(worksheet);
 
-    // 建立主体名称到评级的映射（去除首尾空格，建立不区分大小写的索引）
+    // 名称和评级统一使用英文括号，去除首尾空格。
     const ratingMap = new Map<string, string>();
 
     jsonData.forEach(item => {
       if (item.主体名称 && item.华鑫评级) {
-        const name = item.主体名称.trim();
-        const rating = item.华鑫评级.trim();
+        const name = normalizeParentheses(item.主体名称.trim());
+        const rating = normalizeParentheses(item.华鑫评级.trim());
         ratingMap.set(name, rating);
       }
     });
@@ -64,19 +65,19 @@ export function findCreditRating(name: string, ratingData: Map<string, string>):
     return '';
   }
 
-  const trimmedName = name.trim();
+  const trimmedName = normalizeParentheses(name.trim());
 
   // 精确匹配
   if (ratingData.has(trimmedName)) {
-    return ratingData.get(trimmedName) || '';
+    return normalizeParentheses(ratingData.get(trimmedName) || '');
   }
 
   // 尝试去除可能的空格后匹配
   const nameWithoutSpaces = trimmedName.replace(/\s+/g, '');
   for (const [key, value] of ratingData.entries()) {
-    const keyWithoutSpaces = key.replace(/\s+/g, '');
+    const keyWithoutSpaces = normalizeParentheses(key).replace(/\s+/g, '');
     if (keyWithoutSpaces === nameWithoutSpaces) {
-      return value;
+      return normalizeParentheses(value);
     }
   }
 
