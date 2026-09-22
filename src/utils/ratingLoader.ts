@@ -23,7 +23,7 @@ export async function loadCreditRatingData(): Promise<Map<string, string>> {
   }
 
   try {
-    const response = await fetch('/application-letter/rating.xls');
+    const response = await fetch('/application-letter/rating.xlsx');
     const arrayBuffer = await response.arrayBuffer();
     const workbook = XLSX.read(arrayBuffer, { type: 'array' });
 
